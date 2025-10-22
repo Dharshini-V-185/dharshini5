@@ -1,0 +1,91 @@
+# SMS Spam Detection Using Machine Learning
+# Author: Your Name
+# Institution: Your Institution
+
+# Import necessary libraries
+import pandas as pd
+import numpy as np
+import string
+import re
+import nltk
+from nltk.corpus import stopwords
+from sklearn.model_selection import train_test_split
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.naive_bayes import MultinomialNB
+from sklearn.metrics import accuracy_score, confusion_matrix, classification_report
+
+# Download stopwords
+nltk.download('stopwords')
+
+# -------------------------
+# 1. Load Dataset
+# -------------------------
+# You can download from: https://www.kaggle.com/datasets/uciml/sms-spam-collection-dataset
+df = pd.read_csv("spam.csv", encoding='latin-1')[['v1', 'v2']]
+df.columns = ['label', 'message']
+
+# -------------------------
+# 2. Data Cleaning
+# -------------------------
+def clean_text(text):
+    text = text.lower()
+    text = re.sub(r'\d+', '', text)
+    text = text.translate(str.maketrans('', '', string.punctuation))
+    text = text.strip()
+    text = " ".join([word for word in text.split() if word not in stopwords.words('english')])
+    return text
+
+df['cleaned'] = df['message'].apply(clean_text)
+
+# -------------------------
+# 3. Encode Labels
+# -------------------------
+df['label_num'] = df['label'].map({'ham': 0, 'spam': 1})
+
+# -------------------------
+# 4. Train-Test Split
+# -------------------------
+X_train, X_test, y_train, y_test = train_test_split(
+    df['cleaned'], df['label_num'], test_size=0.2, random_state=42
+)
+
+# -------------------------
+# 5. Feature Extraction (TF-IDF)
+# -------------------------
+tfidf = TfidfVectorizer(max_features=3000)
+X_train_tfidf = tfidf.fit_transform(X_train)
+X_test_tfidf = tfidf.transform(X_test)
+
+# -------------------------
+# 6. Model Training (Naive Bayes)
+# -------------------------
+model = MultinomialNB()
+model.fit(X_train_tfidf, y_train)
+
+# -------------------------
+# 7. Evaluation
+# -------------------------
+y_pred = model.predict(X_test_tfidf)
+
+print("✅ Accuracy:", accuracy_score(y_test, y_pred))
+print("\nConfusion Matrix:\n", confusion_matrix(y_test, y_pred))
+print("\nClassification Report:\n", classification_report(y_test, y_pred))
+
+# -------------------------
+# 8. Test New SMS
+# -------------------------
+def predict_spam(text):
+    cleaned = clean_text(text)
+    vec = tfidf.transform([cleaned])
+    pred = model.predict(vec)[0]
+    return "Spam" if pred == 1 else "Ham"
+
+# Example predictions
+test_messages = [
+    "Congratulations! You won a $1000 Walmart gift card. Go to http://bit.ly/123456",
+    "Hey, are we meeting for lunch today?"
+]
+
+for msg in test_messages:
+    print(f"\n📩 Message: {msg}")
+    print("Prediction:", predict_spam(msg))
